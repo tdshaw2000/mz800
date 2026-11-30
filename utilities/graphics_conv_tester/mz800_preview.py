@@ -15,6 +15,7 @@ Options:
     --brightness F --contrast F --saturation F   1.0 = unchanged
     --sharpen F                      0 = unchanged, e.g. 1.0 = noticeably sharper
     --scale N                        nearest-neighbour upscale (default 3)
+    --serpentine                     alternate fs scan direction each row
     --compare                        side-by-side: original (resized) | converted
     --all-dithers DIR                write <stem>_<method>.png per method into DIR
 
@@ -159,14 +160,20 @@ def quantise_ordered(rgb, order, palette_space, use_lab):
     return nearest_palette_indices(to_matching_space(shifted, use_lab), palette_space)
 
 
-def quantise_diffused(rgb, kernel, palette_space, use_lab):
+def scan_columns(width, reverse):
+    return range(width - 1, -1, -1) if reverse else range(width)
+
+
+def quantise_diffused(rgb, kernel, palette_space, use_lab, serpentine=False):
     max_error = MAX_DIFFUSED_ERROR_LAB if use_lab else MAX_DIFFUSED_ERROR_RGB
     height, width = rgb.shape[:2]
     work = np.zeros((height + KERNEL_REACH_Y, width + 2 * KERNEL_REACH_X, 3))
     work[:height, KERNEL_REACH_X:KERNEL_REACH_X + width] = to_matching_space(rgb, use_lab)
     indices = np.zeros((height, width), dtype=np.int64)
     for y in range(height):
-        for x in range(width):
+        reverse = serpentine and y % 2 == 1
+        direction = -1 if reverse else 1
+        for x in scan_columns(width, reverse):
             column = x + KERNEL_REACH_X
             pixel = work[y, column]
             choice = ((palette_space - pixel) ** 2).sum(axis=1).argmin()
@@ -176,18 +183,18 @@ def quantise_diffused(rgb, kernel, palette_space, use_lab):
             if magnitude > max_error:
                 error = error * (max_error / magnitude)
             for dx, dy, weight in kernel:
-                work[y + dy, column + dx] += error * weight
+                work[y + dy, column + direction * dx] += error * weight
     return indices
 
 
-def quantise(image, dither=DEFAULT_DITHER, use_lab=True):
+def quantise(image, dither=DEFAULT_DITHER, use_lab=True, serpentine=False):
     rgb = np.asarray(image.convert("RGB"), dtype=np.float64)
     palette_rgb = np.array(PALETTE, dtype=np.float64)
     palette_space = to_matching_space(palette_rgb, use_lab)
     if dither == "none":
         indices = nearest_palette_indices(to_matching_space(rgb, use_lab), palette_space)
     elif dither == "fs":
-        indices = quantise_diffused(rgb, FLOYD_STEINBERG_KERNEL, palette_space, use_lab)
+        indices = quantise_diffused(rgb, FLOYD_STEINBERG_KERNEL, palette_space, use_lab, serpentine)
     elif dither == "atkinson":
         indices = quantise_diffused(rgb, ATKINSON_KERNEL, palette_space, use_lab)
     elif dither in ("bayer4", "bayer8"):
@@ -220,13 +227,15 @@ def build_parser():
     parser.add_argument("--sharpen", type=float, default=0.0)
     parser.add_argument("--scale", type=int, default=DEFAULT_SCALE)
     parser.add_argument("--compare", action="store_true")
+    parser.add_argument("--serpentine", action="store_true",
+                        help="alternate Floyd-Steinberg scan direction per row (fs only)")
     parser.add_argument("--all-dithers", metavar="DIR")
     return parser
 
 
 def render(fitted, args, dither):
     adjusted = adjust_image(fitted, args.brightness, args.contrast, args.saturation, args.sharpen)
-    converted = quantise(adjusted, dither=dither, use_lab=not args.rgb)
+    converted = quantise(adjusted, dither=dither, use_lab=not args.rgb, serpentine=args.serpentine)
     if not args.compare:
         return upscale(converted, args.scale)
     side_by_side = Image.new("RGB", (SCREEN_WIDTH * 2, SCREEN_HEIGHT))
