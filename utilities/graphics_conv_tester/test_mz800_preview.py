@@ -128,6 +128,51 @@ def test_error_diffusion_output_matches_raster_baseline(dither):
     assert pixel_digest(result) == RASTER_OUTPUT_DIGESTS[dither]
 
 
+# --- serpentine scanning --------------------------------------------------
+
+SERPENTINE_ROW_WIDTH = 64
+
+
+def asymmetric_row():
+    """One row whose left and right halves differ, so scan direction matters."""
+    return np.asarray(gradient(SERPENTINE_ROW_WIDTH, 1))
+
+
+def stack_under_black_rows(row, black_row_count):
+    black = np.zeros((black_row_count, row.shape[1], 3), dtype=np.uint8)
+    return Image.fromarray(np.concatenate([black, row]), "RGB")
+
+
+def quantise_single_row(row):
+    return np.asarray(mz.quantise(Image.fromarray(row, "RGB"), dither="fs"))[0]
+
+
+def test_serpentine_scans_odd_rows_right_to_left_with_mirrored_kernel():
+    row = asymmetric_row()
+    result = np.asarray(mz.quantise(stack_under_black_rows(row, 1), dither="fs", serpentine=True))
+    expected = quantise_single_row(row[:, ::-1])[::-1]
+    assert (result[1] == expected).all()
+
+
+def test_serpentine_scans_even_rows_left_to_right():
+    row = asymmetric_row()
+    result = np.asarray(mz.quantise(stack_under_black_rows(row, 2), dither="fs", serpentine=True))
+    assert (result[2] == quantise_single_row(row)).all()
+
+
+@pytest.mark.parametrize("use_lab", [True, False])
+def test_serpentine_output_only_contains_palette_colours(use_lab):
+    result = mz.quantise(gradient(), dither="fs", use_lab=use_lab, serpentine=True)
+    assert pixel_colours(result) <= PALETTE_SET
+
+
+@pytest.mark.parametrize("dither", ["none", "atkinson", "bayer4", "bayer8"])
+def test_serpentine_is_ignored_by_other_dithers(dither):
+    with_flag = np.asarray(mz.quantise(gradient(), dither=dither, serpentine=True))
+    without_flag = np.asarray(mz.quantise(gradient(), dither=dither))
+    assert (with_flag == without_flag).all()
+
+
 # --- adjustments -----------------------------------------------------------
 
 def test_default_adjustments_leave_image_unchanged():
@@ -189,6 +234,13 @@ def test_cli_all_dithers_writes_one_file_per_method(tmp_path, input_path):
     folder = tmp_path / "dithers"
     mz.main([str(input_path), "--all-dithers", str(folder), "--scale", "1"])
     assert len(list(folder.glob("*.png"))) == len(mz.DITHER_METHODS)
+
+
+def test_cli_serpentine_changes_fs_output(tmp_path, input_path):
+    raster, serpentine = tmp_path / "raster.png", tmp_path / "serpentine.png"
+    mz.main([str(input_path), "-o", str(raster), "--scale", "1"])
+    mz.main([str(input_path), "-o", str(serpentine), "--scale", "1", "--serpentine"])
+    assert (np.asarray(Image.open(raster)) != np.asarray(Image.open(serpentine))).any()
 
 
 def test_cli_rejects_unknown_dither(tmp_path, input_path):
