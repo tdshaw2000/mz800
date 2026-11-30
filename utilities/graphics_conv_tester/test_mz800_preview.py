@@ -1,4 +1,5 @@
 import colorsys
+import hashlib
 
 import numpy as np
 import pytest
@@ -11,6 +12,11 @@ RED = (255, 0, 0)
 WHITE = (255, 255, 255)
 BETWEEN_PALETTE_GREYS = (170, 170, 170)
 SOLID_SIZE = (50, 50)
+# SHA-256 of quantise(gradient()) pixel bytes, captured before serpentine scanning existed.
+RASTER_OUTPUT_DIGESTS = {
+    "fs": "eddb2199d1fd8dcf1db6c236f232cd99c7158ad2e4356f17e3089186940b9e94",
+    "atkinson": "13071f2c7592814841fecb514228b43226836169483366756f32c899b32a500e",
+}
 
 
 def solid(size, colour):
@@ -21,6 +27,10 @@ def gradient(width=64, height=64):
     row = np.linspace(0, 255, width).astype(np.uint8)
     grey = np.tile(row, (height, 1))
     return Image.fromarray(np.stack([grey, grey[::-1], grey], axis=-1), "RGB")
+
+
+def pixel_digest(image):
+    return hashlib.sha256(np.asarray(image).tobytes()).hexdigest()
 
 
 def pixel_colours(image):
@@ -110,6 +120,12 @@ def test_error_diffusion_does_not_bleed_far_into_black_below_saturated_rows():
     result = np.asarray(mz.quantise(Image.fromarray(pixels, "RGB"), dither="fs"))
     settled = result[saturated_rows + allowed_bleed_rows:]
     assert (settled == 0).all()
+
+
+@pytest.mark.parametrize("dither", sorted(RASTER_OUTPUT_DIGESTS))
+def test_error_diffusion_output_matches_raster_baseline(dither):
+    result = mz.quantise(gradient(), dither=dither)
+    assert pixel_digest(result) == RASTER_OUTPUT_DIGESTS[dither]
 
 
 # --- adjustments -----------------------------------------------------------
