@@ -5,7 +5,7 @@
 ; mz800img/imagefile.py) into RAM, switches to 320x200 16 colours and copies
 ; each plane to VRAM.
 ;
-; Assemble:  sjasmplus --nologo loader/loader.asm   (writes build/loader.mzf)
+; Assemble:  sjasmplus --nologo loader/image_loader.asm   (writes build/image_loader.mzf)
 ;
 ; Hardware references (mz800emu, github.com/michalhucik/mz800emu):
 ;   GDG registers DMD/PAL/border   src/emulator/mzarch/mz800/gdg/mz800_gdg.c
@@ -77,11 +77,11 @@ MZF_NAME_LENGTH     EQU 16
 MZF_NAME_TERMINATOR EQU 0Dh
 MZF_COMMENT_LENGTH  EQU 104
 
-        OUTPUT  "build/loader.mzf"
+        OUTPUT  "build/image_loader.mzf"
 
         DB      MZF_OBJECT_TYPE
 mzf_name:
-        DB      "IMGLOADER"
+        DB      "IMAGE LOADER"
         DS      MZF_NAME_LENGTH - ($ - mzf_name), MZF_NAME_TERMINATOR
         DB      MZF_NAME_TERMINATOR
         DW      loader_end - loader_start

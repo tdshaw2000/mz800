@@ -8,7 +8,7 @@ loader that shows it.
 ```
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-make            # build/loader.mzf and the build/colourbars.mzt test tape (needs sjasmplus)
+make            # build/image_loader.mzf and the build/colourbars.mzt test tape (needs sjasmplus)
 make test
 ```
 
@@ -61,7 +61,7 @@ booting it by mistake resets the machine.
 The tape is the loader followed by the image:
 
 ```
-cat build/loader.mzf photo.mzf > photo.mzt
+cat build/image_loader.mzf photo.mzf > photo.mzt
 ```
 
 Load `photo.mzt` in mz800emu (or play it to a real machine) and boot from

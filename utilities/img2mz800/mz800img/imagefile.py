@@ -3,7 +3,7 @@
 from mz800img.mzf import OBJECT_FILE_TYPE, build_mzf
 from mz800img.planes import PLANE_COUNT, PLANE_SIZE, pack_planes, unpack_planes
 
-# Must match BUFFER in loader/loader.asm; the loader forces this address anyway.
+# Must match BUFFER in loader/image_loader.asm; the loader forces this address anyway.
 IMAGE_LOAD_ADDRESS = 0x2100
 # If the data file is booted by mistake, jump to the monitor's reset vector.
 MONITOR_RESET_ADDRESS = 0x0000
