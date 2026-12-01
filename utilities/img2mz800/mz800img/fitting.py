@@ -5,7 +5,7 @@ from PIL import Image, ImageOps
 from mz800img.planes import SCREEN_HEIGHT, SCREEN_WIDTH
 
 FIT_MODES = ("crop", "stretch", "letterbox")
-DEFAULT_FIT = "crop"
+DEFAULT_FIT = "letterbox"
 BLACK = (0, 0, 0)
 SCREEN_SIZE = (SCREEN_WIDTH, SCREEN_HEIGHT)
 RESAMPLING = Image.LANCZOS
