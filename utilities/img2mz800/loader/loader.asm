@@ -1,8 +1,9 @@
 ; MZ-800 16-colour image loader.
 ;
-; Booted from tape by the MZ-800 IPL. Reads the NEXT file on the tape (a
-; 32000-byte image: planes I-IV of 8000 bytes, see mz800img/imagefile.py)
-; into RAM, switches to 320x200 16 colours and copies each plane to VRAM.
+; Booted from tape by the MZ-800 IPL. Prints a ready message, then reads the
+; NEXT file on the tape (a 32000-byte image: planes I-IV of 8000 bytes, see
+; mz800img/imagefile.py) into RAM, switches to 320x200 16 colours and copies
+; each plane to VRAM.
 ;
 ; Assemble:  sjasmplus --nologo loader/loader.asm   (writes build/loader.mzf)
 ;
@@ -29,6 +30,13 @@ PLANE_IV_RELOCATED  EQU VRAM_END    ; A000h stays RAM with VRAM mapped
 STACK_SIZE          EQU 32
 
 ; ------------------------------------------------------------ monitor ROM
+; MZ-700 monitor (1Z-013B). Its tape routines reach the 8255 at E000h-E002h,
+; which only exists in MZ-700 mode, so the loader selects that mode first.
+MONITOR_LETNL       EQU 0006h       ; move the cursor to a new line
+MONITOR_PRNT        EQU 0012h       ; print the character in A
+CLEAR_SCREEN_CODE   EQU 16h         ; PRNT control code; the IPL clears with it (ROM E878h)
+MONITOR_MSG         EQU 0015h       ; print the string at DE, ended by MESSAGE_TERMINATOR
+MESSAGE_TERMINATOR  EQU 0Dh
 MONITOR_RDINF       EQU 0027h       ; read next header to 10F0h; CY=1 on error
 MONITOR_RDDATA      EQU 002Ah       ; read (HEADER_SIZE_FIELD) bytes to (HEADER_LOAD_FIELD)
 HEADER_SIZE_FIELD   EQU 1102h
@@ -50,6 +58,7 @@ WF_PLANE_IV         EQU 08h
 WF_ALL_PLANES       EQU WF_PLANE_I | WF_PLANE_II | WF_PLANE_III | WF_PLANE_IV
 PORT_DMD            EQU 0CEh
 DMD_320X200_16      EQU 02h         ; MZ-800 mode, 320 wide, HICOLOR
+DMD_MZ700           EQU 08h         ; MZ-700 text mode, 8255 at E000h
 PORT_BORDER         EQU 06CFh       ; 16-bit: OUT (C),A with BC = this
 PORT_PALETTE        EQU 0F0h
 PAL_SELECT_GROUP    EQU 40h         ; bit 6 set: bits 1-0 = active palette group
@@ -86,7 +95,15 @@ loader_start:
         ld      sp, stack_top
         in      a, (PORT_UNMAP_VRAM)    ; header buffer and image buffer must be RAM
         out     (PORT_MAP_ROM_LOW), a
-        out     (PORT_MAP_ROM_HIGH), a
+        out     (PORT_MAP_ROM_HIGH), a  ; in MZ-700 mode this also maps text VRAM at D000h
+        ld      a, DMD_MZ700
+        out     (PORT_DMD), a
+
+        ld      a, CLEAR_SCREEN_CODE
+        call    MONITOR_PRNT
+        ld      de, ready_message
+        call    MONITOR_MSG
+        call    MONITOR_LETNL           ; park the cursor below the message
 
         call    MONITOR_RDINF
         jr      c, tape_error
@@ -179,6 +196,9 @@ copy_plane:
         ld      bc, PLANE_SIZE
         ldir
         ret
+
+ready_message:
+        DB      "READY - PLAY IMAGE TAPE", MESSAGE_TERMINATOR
 
         DS      STACK_SIZE, 0
 stack_top:
