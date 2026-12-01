@@ -123,6 +123,15 @@ def test_letterbox_colour_is_a_palette_index(tmp_path):
     assert (converted(data)[:, 0] == RED_INDEX).all()
 
 
+def test_letterbox_is_the_default_fit(tmp_path):
+    source = flat_input(tmp_path, WHITE, size=(SQUARE, SQUARE))
+    data = tmp_path / "out.bin"
+    main([str(source), "-o", str(data), "--dither", "none"])
+    indices = converted(data)
+    assert (indices[:, 0] == BLACK_INDEX).all()
+    assert (indices[:, SCREEN_WIDTH // 2] != BLACK_INDEX).all()
+
+
 def test_adjustments_are_applied(tmp_path):
     source = flat_input(tmp_path, MID_GREY)
     data = tmp_path / "out.bin"
