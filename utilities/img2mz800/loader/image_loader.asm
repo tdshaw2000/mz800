@@ -3,7 +3,7 @@
 ; Booted from tape by the MZ-800 IPL. Prints a ready message, then reads the
 ; NEXT file on the tape (a 32000-byte image: planes I-IV of 8000 bytes, see
 ; mz800img/imagefile.py) into RAM, switches to 320x200 16 colours and copies
-; each plane to VRAM.
+; each plane to VRAM. Pressing N then reads the next image from the tape.
 ;
 ; Assemble:  sjasmplus --nologo loader/image_loader.asm   (writes build/image_loader.mzf)
 ;
@@ -13,6 +13,8 @@
 ;   IN E0h/E1h, OUT E2h/E3h        src/emulator/mzarch/mz800/memory/mz800_memory.c
 ;   Monitor RDINF/RDDATA, 10F0h    ROM 0027h/002Ah, mz800/cmt/mz800_cmthack.c
 ;   MZF header                     src/libs/mzf/mzf.h
+;   8255 at D0h-D3h, key matrix    src/emulator/mzarch/mz800/mz800_iorq.c,
+;                                  src/emulator/hw-generic/pio8255/pio8255.c
 ;
 ; Error signal: border turns red (tape error) or yellow (file is not 32000
 ; bytes) and the loader stops.
@@ -67,6 +69,16 @@ PAL_SLOT_SHIFT      EQU 4           ; bit 6 clear: bits 5-4 slot, bits 3-0 IGRB 
 PAL_SLOT_COUNT      EQU 4
 PAL_IDENTITY_STEP   EQU (1 << PAL_SLOT_SHIFT) | 1   ; slot n -> colour n
 
+;---------------------------------------------------------------- keyboard
+; In MZ-800 mode the 8255 is I/O-mapped. Port A bits 3-0 select a key column,
+; port B returns that column's keys, active low. Bits 7-4 of port A stay high:
+; bit 7 low would reset the cursor timer, bits 5-4 low would strobe the joysticks.
+PORT_KEY_COLUMN     EQU 0D0h        ; 8255 port A
+PORT_KEY_ROWS       EQU 0D1h        ; 8255 port B
+KEY_COLUMN_IDLE     EQU 0F0h
+KEY_N_COLUMN        EQU 3
+KEY_N_BIT           EQU 2
+
 COLOUR_BLACK        EQU 0
 COLOUR_RED          EQU 2
 COLOUR_YELLOW       EQU 6
@@ -93,10 +105,11 @@ mzf_name:
 loader_start:
         di
         ld      sp, stack_top
-        in      a, (PORT_UNMAP_VRAM)    ; header buffer and image buffer must be RAM
         out     (PORT_MAP_ROM_LOW), a
         out     (PORT_MAP_ROM_HIGH), a  ; in MZ-700 mode this also maps text VRAM at D000h
-        ld      a, DMD_MZ700
+next_image:
+        in      a, (PORT_UNMAP_VRAM)    ; the image buffer runs through 8000h-9FFFh
+        ld      a, DMD_MZ700            ; the monitor's tape routines need the 8255 at E000h
         out     (PORT_DMD), a
 
         ld      a, CLEAR_SCREEN_CODE
@@ -143,6 +156,10 @@ loader_start:
         ld      a, WF_SINGLE | WF_PLANE_IV
         ld      hl, PLANE_IV_RELOCATED
         call    copy_plane
+
+        call    wait_for_key_n
+        jr      next_image
+
 stop:
         jr      stop
 
@@ -187,6 +204,16 @@ clear_screen:
         ld      a, b
         or      c
         jr      nz, .next_byte
+        ret
+
+; Returns once N is held down. Needs MZ-800 mode, where the 8255 is I/O-mapped.
+wait_for_key_n:
+        ld      a, KEY_COLUMN_IDLE | KEY_N_COLUMN
+        out     (PORT_KEY_COLUMN), a
+.poll:
+        in      a, (PORT_KEY_ROWS)
+        bit     KEY_N_BIT, a
+        jr      nz, .poll
         ret
 
 ; A = WF value selecting one plane, HL = source. Returns HL past the source.
