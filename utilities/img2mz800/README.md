@@ -58,15 +58,16 @@ booting it by mistake resets the machine.
 
 ## Loading on the MZ-800
 
-The tape is the loader followed by the image:
+The tape is the loader followed by one or more images:
 
 ```
-cat build/image_loader.mzf photo.mzf > photo.mzt
+cat build/image_loader.mzf photo.mzf another.mzf > photo.mzt
 ```
 
 Load `photo.mzt` in mz800emu (or play it to a real machine) and boot from
 tape. The loader reads the next file, sets 320x200 16-colour mode and an
-identity palette, and copies the planes to VRAM. A red border means a tape
+identity palette, and copies the planes to VRAM. Press N to read the next
+image from the tape. A red border means a tape
 error; yellow means the file was not 32000 bytes.
 
 ## Reference samples
